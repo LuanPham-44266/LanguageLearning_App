@@ -1,10 +1,10 @@
 name: langapp
 description: A new Flutter project.
-publish_to: 'none'
+publish_to: "none"
 version: 0.1.0
 
 environment:
-  sdk: '>=2.19.4 <3.0.0'
+  sdk: ">=2.19.4 <3.0.0"
 
 dependencies:
   after_layout: ^1.2.0
@@ -22,7 +22,7 @@ dependencies:
   percent_indicator: ^4.2.3
   translator: ^1.0.4+1
   hive: ^2.2.3
-  hive_flutter: 
+  hive_flutter:
   lottie: ^3.3.2
   text_to_speech: ^0.2.3
   speech_to_text: ^7.3.0
@@ -43,18 +43,16 @@ dependencies:
   url_launcher: ^6.1.11
   timeago: ^3.3.0
   http: ^1.6.0
-  google_vision: ^1.0.8+4
+  google_vision: ^1.2.1+2
   flutter_svg: ^2.0.5
   googleapis_auth: ^2.0.0
-
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  hive_generator: 
-  build_runner: 
-
+  hive_generator:
+  build_runner:
 
 flutter:
   uses-material-design: true
@@ -66,8 +64,5 @@ flutter:
       fonts:
         - asset: assets/Rubik-Regular.ttf
 
+        #
 
-
-
-
-        # 
