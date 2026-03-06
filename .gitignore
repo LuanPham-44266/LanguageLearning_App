@@ -1,0 +1,41 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# iOS
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/.last_build_id
+
+# Android
+android/.gradle/
+android/local.properties
+android/app/debug
+android/app/profile
+android/app/release
+
+# macOS
+macos/Pods/
+
+# IDEs
+.idea/
+.vscode/
+
+# Logs & temp
+*.log
+*.tmp
+*.lock
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Firebase (IMPORTANT)
+lib/firebase_options.dart
+firebase.json
+.firebaserc
