@@ -1,125 +1,168 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:get/get.dart';
+import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
-import 'package:translator/translator.dart';
+import 'package:langapp/admin/admin_dashboard.dart';
+import 'package:langapp/progress_brain.dart/progress.dart';
+import 'package:langapp/screens/profile_page.dart';
+import 'package:langapp/utils/admin_service.dart';
 
 class ResourceBrain {
-  var box = Hive.box("LocalDB");
+  Box get box {
+    if (Hive.isBoxOpen("LocalDB")) {
+      return Hive.box("LocalDB");
+    }
+    throw Exception(
+        "LocalDB box is not open. Make sure Hive is initialized before using ResourceBrain.");
+  }
+
   CollectionReference dataBase =
       FirebaseFirestore.instance.collection('DataBase');
   CollectionReference userBase = FirebaseFirestore.instance.collection('user');
-  GoogleTranslator translator = GoogleTranslator();
   User? user = FirebaseAuth.instance.currentUser;
 
-  late List<dynamic> Question;
+  // For English learning, we store data directly without translation
+  // since the database already has English content
 
-  Future<void> initaldownloadlang() async {
+  Future<void> initaldownloadlang({String? email, String? displayName}) async {
     box.put("current_lang", 1);
-    await userBase.doc(user!.email.toString()).get().then((value) async {
-      await box.put("Lang", value.data());
-      await box.put("count_lang", await box.get("Lang")["count_lang"]);
-      print(await box.get("Lang")["count_lang"]);
-    });
-    var lang = await box.get("Lang")!["1"]['Selected_lang'];
 
+    // Store user data in Firestore using passed-in values (safe from stale closures)
+    await FirebaseFirestore.instance
+        .collection("user")
+        .doc((email ?? user?.email ?? '').toLowerCase())
+        .set({
+      "1": {
+        'Selected_lang': ["English", "en", "US"],
+        'Progress': [0, 0, 0, 0],
+        'name': displayName ?? user?.displayName ?? '',
+      },
+      "count_lang": 1,
+      "leader_board": 0,
+    }, SetOptions(merge: true));
+    box.put("current_lang", 1);
+    box.put("Lang", {
+      "1": {
+        'Selected_lang': ["English", "en", "US"],
+        'Progress': [0, 0, 0, 0],
+        'userName': displayName ?? user?.displayName ?? '',
+      },
+      "count_lang": 1,
+      "leader_board": 0,
+    });
+
+    // Download English data directly (no translation needed)
     dataBase.doc('English_Data').get().then((value) {
-      box.put("Data_downloaded", value.data());
-      print(value.data());
-      Map<dynamic, dynamic> RawData = value.data() as Map<dynamic, dynamic>;
-      RawData.forEach((key, value) async {
-        Question = await translatefunction(RawData, key, translator, lang[1]);
-        box.put(key.toString(), Question);
+      final data = value.data();
+      if (data == null) return;
+      box.put("Data_downloaded", data);
+
+      Map<dynamic, dynamic> RawData = data as Map<dynamic, dynamic>;
+      RawData.forEach((key, value) {
+        box.put(key.toString(), value);
       });
     });
 
     dataBase.doc('LISTENING').get().then((value) {
-      box.put('SPEAKING', value.data());
-            print(value.data());
+      final data = value.data();
+      if (data == null) return;
+      box.put('LISTENING', data);
 
-      Map<dynamic, dynamic> SpeakingRawData =
-          value.data() as Map<dynamic, dynamic>;
-
-      SpeakingRawData.forEach((key, value) async {
-        Question =
-            await translatefunction(SpeakingRawData, key, translator, lang[1]);
-        box.put(key.toString(), Question);
+      Map<dynamic, dynamic> ListeningData = data as Map<dynamic, dynamic>;
+      ListeningData.forEach((key, value) {
+        box.put(key.toString(), value);
       });
     });
   }
 
-  Future<void> additionalangdownloadlang(int n) async {
-    userBase.doc(user!.email.toString()).get().then((value) {
-      box.put("Lang", value.data());
-      box.put("count_lang", box.get("Lang")["count_lang"]);
-    });
-
-    dataBase
-        .doc('English_Data')
-        .get()
-        .then((value) => box.put("Data_downloaded", value.data()));
-
-    dataBase
-        .doc('LISTENING')
-        .get()
-        .then((value) => box.put('SPEAKING', value.data()));
-    var lang = await box.get("Lang")[n.toString()]['Selected_lang'];
-    box.put("current_lang", n);
-
-    Map<dynamic, dynamic> RawData = box.get("Data_downloaded");
-    RawData.forEach((key, value) async {
-      Question = await translatefunction(RawData, key, translator, lang[1]);
-      box.put(key.toString(), Question);
-    });
-
-    Map<dynamic, dynamic> SpeakingRawData = box.get("SPEAKING");
-    SpeakingRawData.forEach((key, value) async {
-      Question =
-          await translatefunction(SpeakingRawData, key, translator, lang[1]);
-      box.put(key.toString(), Question);
-    });
-  }
-
-  Future addUserdetails(List selectedlang, String email) async {
-    await FirebaseFirestore.instance.collection("user").doc(email).set({
+  Future<void> addUserdetails(List selectedlang, String email) async {
+    await FirebaseFirestore.instance
+        .collection("user")
+        .doc(email.toLowerCase())
+        .set({
       "1": {
         'Selected_lang': selectedlang,
         'Progress': [0, 0, 0, 0],
-        'name': user?.displayName.toString()
+        'name': user?.displayName.toString(),
       },
       "count_lang": 1,
-      "leader_board": 0
-    });
+      "leader_board": 0,
+    }, SetOptions(merge: true));
     box.put("current_lang", 1);
-  }
-
-  Future appendlang(List selectedlang, String email, String name) async {
-    box.put("count_lang", (box.get("count_lang") + 1));
-    await FirebaseFirestore.instance.collection("user").doc(email).update({
-      (box.get("count_lang")).toString(): {
+    box.put("Lang", {
+      "1": {
         'Selected_lang': selectedlang,
         'Progress': [0, 0, 0, 0],
-        'name': name
       },
-      "count_lang": (box.get("count_lang"))
-    });
-
-    userBase.doc(user!.email.toString()).get().then((value) {
-      box.put("Lang", value.data());
-      box.put("current_lang", box.get("count_lang"));
-      additionalangdownloadlang(box.get("current_lang"));
+      "count_lang": 1,
+      "leader_board": 0,
     });
   }
+}
 
-  Future<List> translatefunction(RawData, key, translator, tolang) async {
-    List TempQuestion = RawData[key];
-    for (int i = 0; i < TempQuestion.length; i++) {
-      await translator
-          .translate(TempQuestion[i], to: tolang.toString())
-          .then((value) {
-        TempQuestion[i] = value.text;
-      });
-    }
-    return TempQuestion;
+class ResourceDownloading extends StatefulWidget {
+  late User user;
+  late ColorScheme dync;
+  final String? registeredName;
+  ResourceDownloading({
+    required this.user,
+    required this.dync,
+    this.registeredName,
+  });
+
+  @override
+  State<ResourceDownloading> createState() => _ResourceDownloadingState();
+}
+
+class _ResourceDownloadingState extends State<ResourceDownloading> {
+  @override
+  void initState() {
+    super.initState();
+    _navigateAfterLoad();
+  }
+
+  Future<void> _navigateAfterLoad() async {
+    progress prog = progress();
+    prog.get_firebase_progress();
+
+    await Future.delayed(Duration(seconds: 2));
+
+    if (!mounted) return;
+
+    final email = widget.user.email ?? '';
+    // ignore: avoid_print
+    print('[ResourceDownloading] checking admin for: $email');
+
+    final isAdmin = await AdminService.isAdmin(email);
+
+    // ignore: avoid_print
+    print('[ResourceDownloading] isAdmin result: $isAdmin');
+
+    if (!mounted) return;
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (context) {
+          if (isAdmin) {
+            // ignore: avoid_print
+            print('[ResourceDownloading] → AdminDashboard');
+            return AdminDashboard(user: widget.user, dync: widget.dync);
+          }
+          // ignore: avoid_print
+            print('[ResourceDownloading] → ProfilePage');
+            return ProfilePage(user: widget.user, dync: widget.dync, registeredName: widget.registeredName);
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: widget.dync.primary,
+      body: Center(
+        child: CircularProgressIndicator(color: widget.dync.onPrimary),
+      ),
+    );
   }
 }

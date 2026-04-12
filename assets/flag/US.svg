@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1235 650">
+  <rect fill="#b22234" width="1235" height="650"/>
+  <path fill="#fff" d="M0 0h1235v50H0zM0 100h1235v50H0zM0 200h1235v50H0zM0 300h1235v50H0zM0 400h1235v50H0zM0 500h1235v50H0zM0 600h1235v50H0z"/>
+  <path fill="#3c3b6e" width="494" height="350"/>
+  <g fill="#fff">
+    <g id="s18">
+      <path id="s8" d="M30 0v30M10 0v30M50 0v30M70 0v30M90 0v30M110 0v30M130 0v30M150 0v30M0 10h30M0 30h30M40 10h30M40 30h30M80 10h30M80 30h30M120 10h30M120 30h30M160 10h30M160 30h30"/>
+    </g>
+    <use href="#s8" y="40"/>
+    <use href="#s8" y="80"/>
+    <use href="#s8" y="120"/>
+    <use href="#s8" y="160"/>
+    <use href="#s8" y="200"/>
+    <use href="#s8" y="240"/>
+    <use href="#s8" y="280"/>
+    <use href="#s8" y="320"/>
+  </g>
+</svg>

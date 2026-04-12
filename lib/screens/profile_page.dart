@@ -1,19 +1,15 @@
 import 'dart:async';
 import 'dart:typed_data';
-import 'package:cool_dropdown/cool_dropdown.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cool_dropdown/models/cool_dropdown_item.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:langapp/ResourcePage/Resource.dart';
-import 'package:langapp/ResourcePage/additionallang.dart';
 import 'package:langapp/chatroom/activity.dart';
-import 'package:langapp/leaderboard/leaderboard.dart';
 import 'package:langapp/progress_brain.dart/progress.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:langapp/screens/image.dart';
 import 'package:langapp/screens/initallang.dart';
 import 'package:langapp/screens/login_page.dart';
@@ -32,14 +28,17 @@ import 'package:firebase_storage/firebase_storage.dart' as firebase_storage;
 import 'package:path/path.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:langapp/l10n/app_translations.dart';
 
 class ProfilePage extends StatefulWidget {
   final User user;
   final ColorScheme dync;
+  final String? registeredName;
 
   const ProfilePage({
     required this.user,
     required this.dync,
+    this.registeredName,
   });
 
   @override
@@ -53,56 +52,41 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   late User _currentUser;
   int _index_body = 0;
   var _dphoto = null;
-  late bool con;
-  late var lang;
+  bool con = false;
 
-  //dropdown
-  List<CoolDropdownItem<String>> dropdownItemList = [];
+  String userName = "English";
+  String langCode = "en";
 
-  List<List> pokemons = [
-    [" ", " "]
-  ];
+  late Box box;
+  void Function(String)? _onNameChanged;
 
-  List<CoolDropdownItem<String>> pokemonDropdownItems = [];
-  final pokemonDropdownController = DropdownController();
-  final listDropdownController = DropdownController();
-
-  // late Future<DocumentSnapshot> onetimebuilder;
   late Future<DocumentSnapshot> List_Data;
-  late List progress_list;
+  List progress_list = [0, 0, 0, 0];
 
-  //activity
+  bool get _isVi => AppTranslations.currentLocale.languageCode == 'vi';
 
   @override
   void initState() {
-    var box = Hive.box("LocalDB");
-    int n = box.get("current_lang");
-    lang = box.get("Lang")[n.toString()]["Selected_lang"];
-    print(box.get("Lang"));
-    for (var i = 1; i <= box.get("Lang")["count_lang"]; i++) {
-      pokemons.add([i, box.get("Lang")[i.toString()]["Selected_lang"][2]]);
+    box = Hive.box("LocalDB");
+    _currentUser = widget.user;
+
+    var langData = box.get("Lang");
+
+    if (langData != null && langData["1"] != null) {
+      var langEntry = langData["1"];
+      if (langEntry != null) {
+        userName = langEntry["userName"] ??
+            _currentUser.displayName ??
+            langEntry["Selected_lang"]?[0] ??
+            widget.registeredName ??
+            _t('bạn', 'user');
+        langCode = langEntry["Selected_lang"]?[1] ?? "en";
+      }
+    } else {
+      userName = widget.registeredName ?? _currentUser.displayName ?? _t('bạn', 'user');
     }
-    for (var i = 0; i < pokemons.length; i++) {
-      pokemonDropdownItems.add(
-        CoolDropdownItem<String>(
-            label: '${pokemons[i][1]}',
-            icon: Container(
-              height: 25,
-              width: 25,
-              child: pokemons[i][1] != " "
-                  ? SvgPicture.asset("assets/flag/${pokemons[i][1]}.svg")
-                  : Icon(
-                      Icons.add,
-                      color: widget.dync.primary,
-                    ),
-            ),
-            value: pokemons[i][0].toString()),
-      );
-    }
+
     progress prag = progress();
-
-    //activity
-
     progress_list = prag.progress_get();
     _currentUser = widget.user;
 
@@ -112,30 +96,34 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
     Future getFile() async {
       final destination = 'files/${widget.user.email}';
-      final ref = await firebase_storage.FirebaseStorage.instance
-          .ref(destination)
-          .child('file/');
-
-      setState(() {
-        ref.getData().then((value) {
-          print(value);
-          try {
-            _dphoto = value!;
-            con = true;
-          } catch (e) {
+      try {
+        final ref = firebase_storage.FirebaseStorage.instance
+            .ref(destination)
+            .child('file/');
+        final value = await ref.getData();
+        if (mounted) {
+          setState(() {
+            _dphoto = value;
+            con = value != null;
+          });
+        }
+      } catch (e) {
+        print('[getFile] No avatar found for ${widget.user.email}: $e');
+        if (mounted) {
+          setState(() {
             _dphoto = null;
             con = false;
-          }
-        });
-      });
+          });
+        }
+      }
     }
 
     getFile();
 
-    LangAvail.removeWhere((element) => element.toString() == lang.toString());
-
     super.initState();
   }
+
+  String _t(String vi, String en) => _isVi ? vi : en;
 
   @override
   Widget build(BuildContext context) {
@@ -153,6 +141,15 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         dync: widget.dync,
       )
     ];
+
+    List<String> gridHeads = [
+      _t('Đọc', 'Reading'),
+      _t('Nghe', 'Listening'),
+      _t('Nói', 'Speaking'),
+      _t('Viết', 'Writing'),
+    ];
+
+    List<String> gridDescs = [];
 
     return Scaffold(
         backgroundColor: widget.dync.primary,
@@ -173,9 +170,6 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             tabs: [
               GButton(
                 icon: Icons.home,
-              ),
-              GButton(
-                icon: Icons.leaderboard,
               ),
               GButton(
                 icon: Icons.translate,
@@ -207,107 +201,53 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Container(
-                                      child: Text(
-                                        "Hello ${(_currentUser.displayName.toString())},",
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        "${_t('Xin chào', 'Hello')} ",
                                         style: TextStyle(
-                                            fontSize: 20,
+                                            fontSize: _isVi ? 18 : 20,
                                             fontWeight: FontWeight.w400,
                                             color: Colors.white),
                                         textAlign: TextAlign.left,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                    ),
-                                    Container(
-                                      child: Text(
-                                        "Continue\n${lang[0]}",
+                                      SizedBox(height: 2),
+                                      Container(
+                                        child: Text(
+                                          userName,
+                                          style: TextStyle(
+                                              fontSize: _isVi ? 36 : 45,
+                                              height: 1,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white),
+                                          textAlign: TextAlign.left,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      Text(
+                                        _t('Học tiếng Anh dành cho người mới bắt đầu', 'Learning English for beginners'),
                                         style: TextStyle(
-                                            fontSize: 50,
-                                            height: 1,
-                                            fontWeight: FontWeight.bold,
-                                            color: Colors.white),
-                                        textAlign: TextAlign.left,
+                                            fontSize: _isVi ? 12 : 14,
+                                            color: Colors.white70),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                                Column(
-                                  children: [
-                                    SizedBox(
-                                      height: 15,
-                                    ),
-                                    CoolDropdown(
-                                      controller: listDropdownController,
-                                      dropdownList: pokemonDropdownItems,
-                                      onChange: (dropdownItem) {
-                                        print(dropdownItem);
-                                        if (dropdownItem == " ") {
-                                          showCupertinoModalPopup(
-                                              context: context,
-                                              builder: (context) {
-                                                return AdditionalLang(
-                                                    user: widget.user,
-                                                    dync: widget.dync,
-                                                    langAvail: LangAvail);
-                                              });
-                                          listDropdownController.close();
-                                        } else {
-                                          print(dropdownItem);
-                                          ResourceBrain resourcebrain =
-                                              ResourceBrain();
-                                          resourcebrain
-                                              .additionalangdownloadlang(
-                                                  int.parse(dropdownItem));
-                                          listDropdownController.close();
-
-                                          Navigator.of(context).pushReplacement(
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  ResourceDownloading(
-                                                user: _currentUser,
-                                                dync: widget.dync,
-                                              ),
-                                            ),
-                                          );
-                                          // }
-                                        }
-                                      },
-                                      resultOptions: ResultOptions(
-                                        width: 50,
-                                        render: ResultRender.none,
-                                        icon: Container(
-                                          width: 28,
-                                          height: 28,
-                                          child: SvgPicture.asset(
-                                            'assets/flag/${lang[2]}.svg',
-                                          ),
-                                        ),
-                                      ),
-                                      dropdownOptions: DropdownOptions(
-                                        width: 70,
-                                      ),
-                                      dropdownItemOptions: DropdownItemOptions(
-                                        textStyle: TextStyle(
-                                            color: widget.dync.primary),
-                                        render: DropdownItemRender.all,
-                                        selectedPadding: EdgeInsets.zero,
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceAround,
-                                        selectedBoxDecoration: BoxDecoration(
-                                          color: widget.dync.primaryContainer,
-                                          border: Border(
-                                            left: BorderSide(
-                                              color: widget.dync.primary,
-                                              width: 3,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                Container(
+                                  width: 60,
+                                  height: 60,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: SvgPicture.asset("assets/flag/US.svg"),
                                 ),
                               ],
                             ),
@@ -317,7 +257,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                         Expanded(
                           child: AlignedGridView.count(
                               crossAxisCount: 2,
-                              itemCount: Gridhead.length,
+                              itemCount: gridHeads.length,
                               itemBuilder: (context, Index) {
                                 return GestureDetector(
                                   onTap: () {
@@ -353,7 +293,6 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                                           decoration: BoxDecoration(
                                             borderRadius: BorderRadius.all(
                                                 Radius.circular(30)),
-                                            // color: widget.dync.primaryContainer,
                                           ),
                                           margin: EdgeInsets.all(8),
                                           height: MediaQuery.of(context)
@@ -365,7 +304,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                                               Expanded(
                                                 child: Padding(
                                                   padding: const EdgeInsets.all(
-                                                      10.0),
+                                                      8.0),
                                                   child: Image.asset(
                                                       GridIcon[Index]),
                                                 ),
@@ -376,49 +315,37 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                                                   crossAxisAlignment:
                                                       CrossAxisAlignment.center,
                                                   mainAxisAlignment:
-                                                      MainAxisAlignment.center,
+                                                      MainAxisAlignment.spaceBetween,
                                                   children: [
-                                                    Text(
-                                                      Gridhead[Index],
-                                                      style: TextStyle(
-                                                          color: widget
-                                                              .dync.primary,
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          fontSize: 18),
-                                                    ),
-                                                    Padding(
-                                                      padding:
-                                                          const EdgeInsets.all(
-                                                              3.0),
-                                                      child: Center(
-                                                        child: Padding(
-                                                          padding:
-                                                              const EdgeInsets
-                                                                      .symmetric(
-                                                                  horizontal:
-                                                                      18),
-                                                          child:
-                                                              LinearPercentIndicator(
-                                                            animation: true,
-                                                            lineHeight: 4,
-                                                            backgroundColor: widget
-                                                                .dync
-                                                                .primaryContainer,
-                                                            barRadius:
-                                                                Radius.circular(
-                                                                    20),
-                                                            progressColor:
-                                                                widget.dync
-                                                                    .primary,
-                                                            percent:
-                                                                (progress_list[
-                                                                        Index]) /
-                                                                    50,
-                                                          ),
-                                                        ),
+                                                    Center(
+                                                      child: Text(
+                                                        gridHeads[Index],
+                                                        style: TextStyle(
+                                                            color: widget
+                                                                .dync.primary,
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                            fontSize: _isVi ? 16 : 20),
+                                                        textAlign: TextAlign.center,
                                                       ),
-                                                    )
+                                                    ),
+                                                    SizedBox(
+                                                      width: double.infinity,
+                                                      height: 4,
+                                                      child: LinearPercentIndicator(
+                                                        animation: true,
+                                                        lineHeight: 4,
+                                                        backgroundColor: widget
+                                                            .dync
+                                                            .primaryContainer,
+                                                        barRadius:
+                                                            Radius.circular(20),
+                                                        progressColor:
+                                                            widget.dync.primary,
+                                                        percent:
+                                                            (progress_list[Index]) / 50,
+                                                      ),
+                                                    ),
                                                   ],
                                                 ),
                                               ),
@@ -435,21 +362,19 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                   ],
                 ),
               ),
-              leaderboard(
-                dync: widget.dync,
-              ),
               TranslatorScreen(dync: widget.dync),
               ImageUploads(
                 dync: widget.dync,
                 user: widget.user,
                 dphoto: _dphoto,
-                lang: lang[0],
+                lang: userName,
+                onNameChanged: (newName) {
+                  setState(() => userName = newName);
+                },
               )
             ][_index_body],
           ],
-        )
-        // body: bodyList[_index_body],
-        );
+        ));
   }
 }
 
@@ -460,25 +385,11 @@ List<String> GridIcon = [
   "assets/writing.png"
 ];
 
-List<String> Gridhead = ["Reading", "Listening", "Speaking", "Writing"];
-
 List<String> heading = [
   "Order food, describe people",
   "Introduce yourself,order food and drink",
   "Talk about countries ,ask for directions",
   "Describe belongings ,talk about neighbours"
-];
-
-List<dynamic> LangAvail = [
-  ["German", "de", "DE"],
-  ["Japanese", "ja", "JP"],
-  ["Russian", "ru", "RU"],
-  ["Korean", "ko", "KR"],
-  ["French", "fr", "PM"],
-  ["Malayalam", "ml", "IN"],
-  ["Tamil", "ta", "IN"],
-  ["Hindi", "hi", "IN"],
-  ["Kannada", "kn", "IN"],
 ];
 
 class ClipPathClass extends CustomClipper<Path> {

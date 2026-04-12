@@ -12,6 +12,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:translator/translator.dart';
+import 'package:langapp/l10n/app_translations.dart';
 
 class SpeakingLearning extends StatefulWidget {
   late String cat;
@@ -28,97 +29,250 @@ class _SpeakingLearningState extends State<SpeakingLearning> {
   FlutterTts flutterTts = FlutterTts();
   final SpeechToText _speechToText = SpeechToText();
   bool _speechEnabled = false;
+  bool _isListening = false;
   String _lastWords = "";
+  String _statusMessage = "";
   final TextEditingController _textController = TextEditingController();
-  final translator = GoogleTranslator();
+
+  bool get _isVi => AppTranslations.currentLocale.languageCode == 'vi';
+  String _t(String vi, String en) => _isVi ? vi : en;
 
   int x = 0;
   bool islist = false;
   late String lang_code;
-  progress prog = progress();
+  late progress prog;
+  late Box box;
 
   @override
   void initState() {
-    var box = Hive.box("LocalDB");
-    lang_code =
-        box.get("Lang")[box.get("current_lang").toString()]['Selected_lang'][1];
-    List QuestionRawData = box.get(widget.cat);
-    List QuestionRawDataUn = box.get('SPEAKING')[widget.cat];
-    var pos = 0;
-
-    QuestionRawDataUn.forEach((element) {
-      Questions.add([element, QuestionRawData[pos++]]);
-    });
-
     super.initState();
-    listenForPermissions();
-    if (!_speechEnabled) {
-      _initSpeech();
+    _statusMessage = _t("Nhấn vào mic để bắt đầu", "Tap the microphone to start");
+    prog = progress();
+    box = Hive.box("LocalDB");
+    
+    var langData = box.get("Lang");
+    var currentLang = box.get("current_lang");
+    if (langData != null && currentLang != null) {
+      var selectedLang = langData[currentLang.toString()]?['Selected_lang'];
+      if (selectedLang != null) {
+        lang_code = selectedLang[1] ?? "en";
+      } else {
+        lang_code = "en";
+      }
+    } else {
+      lang_code = "en";
     }
-  }
-
-  void listenForPermissions() async {
-    final status = await Permission.microphone.status;
-    switch (status) {
-      case PermissionStatus.denied:
-        print(status);
-        requestForPermission();
-        break;
-      case PermissionStatus.granted:
-        break;
-      case PermissionStatus.limited:
-        break;
-      case PermissionStatus.permanentlyDenied:
-        break;
-      case PermissionStatus.restricted:
-        break;
-      case PermissionStatus.provisional:
-        // TODO: Handle this case.
-        print("default");
-        break;
+    
+    List QuestionRawData = box.get(widget.cat) ?? [];
+    Map? SpeakingData = box.get('SPEAKING');
+    List QuestionRawDataUn = SpeakingData?[widget.cat] ?? [];
+    
+    if (QuestionRawData.isEmpty || QuestionRawDataUn.isEmpty) {
+      Questions = _getDefaultQuestions(widget.cat);
+    } else {
+      var pos = 0;
+      QuestionRawDataUn.forEach((element) {
+        if (pos < QuestionRawData.length) {
+          Questions.add([element, QuestionRawData[pos++]]);
+        }
+      });
     }
+    
+    if (Questions.isNotEmpty) {
+      Questions.shuffle();
+    }
+    
+    // Initialize speech recognition
+    _initSpeech();
+  }
+  
+  @override
+  void dispose() {
+    _speechToText.stop();
+    super.dispose();
+  }
+  
+  // Get default questions based on category
+  List<List<String>> _getDefaultQuestions(String category) {
+    final Map<String, List<List<String>>> categoryQuestions = {
+      "Basic Greetings": [
+        ["Hello!", "Hello"],
+        ["Good morning!", "Good morning"],
+        ["Good afternoon!", "Good afternoon"],
+        ["Good evening!", "Good evening"],
+        ["Good night!", "Good night"]
+      ],
+      "Introductions": [
+        ["My name is John", "My name is John"],
+        ["Nice to meet you", "Nice to meet you"],
+        ["How are you?", "How are you"],
+        ["I am from America", "I am from America"],
+        ["I am a student", "I am a student"]
+      ],
+      "Everyday Conversations": [
+        ["How was your day?", "How was your day"],
+        ["What are you doing?", "What are you doing"],
+        ["Let's meet tomorrow", "Let's meet tomorrow"],
+        ["See you later", "See you later"],
+        ["Have a nice day", "Have a nice day"]
+      ],
+      "Phone Calls": [
+        ["Hello, who is this?", "Hello who is this"],
+        ["Can I speak to John?", "Can I speak to John"],
+        ["Please call me back", "Please call me back"],
+        ["I will call you later", "I will call you later"],
+        ["Thank you for calling", "Thank you for calling"]
+      ],
+      "Shopping": [
+        ["How much is this?", "How much is this"],
+        ["Do you have this in blue?", "Do you have this in blue"],
+        ["Can I try this on?", "Can I try this on"],
+        ["That is too expensive", "That is too expensive"],
+        ["I will take it", "I will take it"]
+      ],
+      "Restaurant": [
+        ["A table for two please", "A table for two please"],
+        ["Can I see the menu?", "Can I see the menu"],
+        ["I would like to order", "I would like to order"],
+        ["The check please", "The check please"],
+        ["It was delicious", "It was delicious"]
+      ],
+      "Travel": [
+        ["Where is the airport?", "Where is the airport"],
+        ["I need a taxi", "I need a taxi"],
+        ["How do I get to the hotel?", "How do I get to the hotel"],
+        ["I have a reservation", "I have a reservation"],
+        ["Can you help me?", "Can you help me"]
+      ],
+      "Business": [
+        ["Nice to meet you", "Nice to meet you"],
+        ["Let me introduce myself", "Let me introduce myself"],
+        ["What do you do?", "What do you do"],
+        ["I work at a company", "I work at a company"],
+        ["It is nice working with you", "It is nice working with you"]
+      ],
+    };
+    
+    return categoryQuestions[category] ?? [
+      ["Hello", "Hello"],
+      ["How are you?", "How are you"],
+      ["I am learning English", "I am learning English"],
+      ["Thank you", "Thank you"],
+      ["Goodbye", "Goodbye"]
+    ];
   }
 
-  Future<void> requestForPermission() async {
-    PermissionStatus x = await Permission.microphone.request();
-  }
-
-  void _initSpeech() async {
-    _speechEnabled = await _speechToText.initialize();
+  Future<void> _initSpeech() async {
+    try {
+      _speechEnabled = await _speechToText.initialize(
+        onError: (error) {
+          print("Speech recognition error: $error");
+          setState(() {
+            _speechEnabled = false;
+            _isListening = false;
+            _statusMessage = "Error: $error";
+          });
+        },
+        onStatus: (status) {
+          print("Speech recognition status: $status");
+          if (status == "done" || status == "notListening") {
+            setState(() {
+              _isListening = false;
+            });
+          }
+        },
+      );
+      setState(() {});
+      print("Speech initialized: $_speechEnabled");
+    } catch (e) {
+      print("Error initializing speech: $e");
+      _speechEnabled = false;
+    }
   }
 
   void _startListening() async {
-    _speechToText.initialize();
-    await _speechToText.listen(
-      onResult: _onSpeechResult,
-      listenFor: const Duration(seconds: 10),
-      localeId: trcode[lang_code].toString(),
-      cancelOnError: false,
-      partialResults: false,
-      listenMode: ListenMode.dictation,
-    );
-    print(_speechToText.isListening);
+    if (!_speechEnabled) {
+      _speechEnabled = await _speechToText.initialize();
+      if (!_speechEnabled) {
+        setState(() {
+          _statusMessage = "Speech recognition not available";
+        });
+        return;
+      }
+    }
+    
+    _lastWords = "";
+    _textController.clear();
+    
+    try {
+      await _speechToText.listen(
+        onResult: _onSpeechResult,
+        listenFor: const Duration(seconds: 10),
+        localeId: trcode[lang_code] ?? "en_US",
+        cancelOnError: true,
+        partialResults: true,
+        listenMode: ListenMode.dictation,
+      );
+      
+      setState(() {
+        _isListening = true;
+        _statusMessage = "Listening... Speak now!";
+      });
+      print("Started listening");
+    } catch (e) {
+      print("Error starting speech recognition: $e");
+      setState(() {
+        _statusMessage = "Error: $e";
+      });
+    }
   }
 
-  /// listen method.
   void _stopListening() async {
-    await _speechToText.stop();
-    setState(() {});
+    try {
+      await _speechToText.stop();
+      setState(() {
+        _isListening = false;
+        _statusMessage = "Tap the microphone to start";
+      });
+      print("Stopped listening");
+    } catch (e) {
+      print("Error stopping speech recognition: $e");
+    }
   }
 
   void _onSpeechResult(SpeechRecognitionResult result) {
-    setState(() async {
-      _lastWords = "$_lastWords${result.recognizedWords} ";
-      // Translation testext =
-      //     await translator.translate(_lastWords, to: lang_code);
-      print(_lastWords);
-      print(Questions[x][1]);
-      bool aa = custom_compare(Questions[x][1], _lastWords);
-      print(aa);
-      if (aa) {
-        print("valid");
+    setState(() {
+      _lastWords = result.recognizedWords;
+      _textController.text = _lastWords;
+      
+      if (result.finalResult) {
+        _isListening = false;
+        _checkAnswer(_lastWords);
+      }
+    });
+  }
+  
+  void _checkAnswer(String spokenWords) {
+    if (Questions.isEmpty || x >= Questions.length) return;
+    
+    String targetWord = Questions[x][1].toString().toLowerCase();
+    String spoken = spokenWords.toString().toLowerCase();
+    
+    print("Target: $targetWord");
+    print("Spoken: $spoken");
+    
+    // Check if the spoken words contain the target word
+    bool isCorrect = spoken.contains(targetWord) || 
+                     targetWord.split(' ').every((word) => spoken.contains(word));
+    
+    if (isCorrect) {
+      print("Correct!");
+      setState(() {
+        _statusMessage = "Correct! Great job!";
+      });
+      
+      Future.delayed(Duration(milliseconds: 500), () {
         setState(() {
-          print(Progress);
           if (Progress == 0.8) {
             prog.progress_update(2);
             Navigator.of(context).pushReplacement(MaterialPageRoute(
@@ -129,15 +283,27 @@ class _SpeakingLearningState extends State<SpeakingLearning> {
           x += 1;
           Progress += 0.2;
           _lastWords = "";
+          _textController.clear();
+          _statusMessage = "Tap the microphone to start";
         });
-      } else {
-        _textController.text = _lastWords;
-      }
-    });
+      });
+    } else {
+      setState(() {
+        _statusMessage = "Try again!";
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    // Handle empty or out of bounds questions
+    if (Questions.isEmpty) {
+      return _buildEmptyState();
+    }
+    if (x >= Questions.length) {
+      x = 0;
+    }
+    
     return SafeArea(
       child: Scaffold(
         backgroundColor: widget.dync.primary,
@@ -145,6 +311,7 @@ class _SpeakingLearningState extends State<SpeakingLearning> {
           Column(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              // Header with back button and progress
               Container(
                 margin: EdgeInsets.only(top: 20),
                 child: Padding(
@@ -157,124 +324,223 @@ class _SpeakingLearningState extends State<SpeakingLearning> {
                           onTap: () {
                             Navigator.pop(context);
                           },
-                          child: Icon(Icons.arrow_back_ios_new_sharp)),
+                          child: Icon(Icons.arrow_back_ios_new_sharp, color: widget.dync.onPrimary)),
                       LinearPercentIndicator(
-                        progressColor: Colors.black,
+                        progressColor: Colors.green,
                         percent: Progress,
                         width: MediaQuery.of(context).size.width / 1.5,
                       ),
-                      Icon(Icons.report)
+                      Icon(Icons.report, color: widget.dync.onPrimary)
                     ],
                   ),
                 ),
               ),
+              
+              // Question display
               Container(
                 padding: EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                    borderRadius: BorderRadius.all(Radius.circular(5))),
+                    color: widget.dync.primaryContainer,
+                    borderRadius: BorderRadius.all(Radius.circular(20))),
+                margin: EdgeInsets.all(16),
                 child: Column(
                   children: [
+                    Text(
+                      "Say this:",
+                      style: TextStyle(
+                          color: widget.dync.onPrimaryContainer,
+                          fontSize: 16),
+                    ),
+                    SizedBox(height: 10),
                     Text(
                       Questions[x][0],
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                          fontSize: 30,
+                          fontSize: 28,
                           fontWeight: FontWeight.bold,
-                          color: widget.dync.onPrimary),
+                          color: widget.dync.primary),
                     ),
-                    SizedBox(
-                      height: 10,
-                    ),
+                    SizedBox(height: 10),
                     Text(
                       Questions[x][1],
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                          color: widget.dync.primaryContainer,
-                          fontSize: 18,
-                          fontWeight: FontWeight.normal),
+                          color: widget.dync.onPrimaryContainer,
+                          fontSize: 16),
                     )
                   ],
                 ),
               ),
+              
+              // Status message
               Container(
-                height: 150,
-                color: widget.dync.primary,
-                padding: EdgeInsets.all(16),
-                child: TextField(
-                  enabled: false,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 30, color: Colors.red),
-                  controller: _textController,
-                  minLines: 6,
-                  maxLines: 10,
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    filled: true,
-                    fillColor: widget.dync.primary,
+                padding: EdgeInsets.all(8),
+                child: Text(
+                  _statusMessage,
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: _isListening ? Colors.green : widget.dync.onPrimary,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
+              
+              // Text field to show recognized speech
               Container(
-                  child: Text(Questions[x][0],
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 30, fontWeight: FontWeight.bold))),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () async {
-                        print(trcode[lang_code].toString());
-                        flutterTts.setLanguage(trcode[lang_code].toString());
-                        flutterTts.speak(Questions[x][1]);
-                      },
-                      child: Container(
-                        margin: EdgeInsets.all(15),
-                        padding: EdgeInsets.all(15),
-                        decoration: BoxDecoration(
-                            color: widget.dync.primaryContainer,
-                            borderRadius:
-                                BorderRadius.all(Radius.circular(20))),
-                        child: Icon(
-                          Icons.speaker,
-                          color: widget.dync.primary,
+                height: 100,
+                margin: EdgeInsets.symmetric(horizontal: 16),
+                padding: EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: widget.dync.primaryContainer,
+                  borderRadius: BorderRadius.all(Radius.circular(20)),
+                ),
+                child: TextField(
+                  readOnly: true,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 24, color: widget.dync.primary),
+                  controller: _textController,
+                  decoration: InputDecoration(
+                    hintText: "Your speech will appear here",
+                    hintStyle: TextStyle(color: widget.dync.onPrimaryContainer),
+                    border: InputBorder.none,
+                  ),
+                ),
+              ),
+              
+              // Action buttons
+              Padding(
+                padding: const EdgeInsets.all(20.0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // Speaker button
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () async {
+                          if (Questions.isEmpty) return;
+                          await flutterTts.setLanguage("en-US");
+                          await flutterTts.setSpeechRate(0.5);
+                          await flutterTts.speak(Questions[x][1]);
+                        },
+                        child: Container(
+                          margin: EdgeInsets.all(8),
+                          padding: EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                              color: widget.dync.primaryContainer,
+                              borderRadius:
+                                  BorderRadius.all(Radius.circular(20))),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.volume_up,
+                                color: widget.dync.primary,
+                                size: 32,
+                              ),
+                              SizedBox(height: 5),
+                              Text(
+                                "Listen",
+                                style: TextStyle(
+                                  color: widget.dync.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          islist = islist ? false : true;
-                          if (!islist) {
-                            _stopListening();
-                          } else {
-                            _textController.text = "";
-                            _startListening();
-                          }
-                        });
-                      },
-                      child: Container(
-                        margin: EdgeInsets.all(15),
-                        padding: EdgeInsets.all(15),
-                        decoration: BoxDecoration(
-                            color: widget.dync.primaryContainer,
-                            borderRadius:
-                                BorderRadius.all(Radius.circular(20))),
-                        child: Icon(
-                          islist ? Icons.cancel : Icons.mic,
-                          color: widget.dync.primary,
+                    
+                    // Microphone button
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            if (_isListening) {
+                              _stopListening();
+                            } else {
+                              _startListening();
+                            }
+                          });
+                        },
+                        child: Container(
+                          margin: EdgeInsets.all(8),
+                          padding: EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                              color: _isListening ? Colors.red : widget.dync.secondary,
+                              borderRadius:
+                                  BorderRadius.all(Radius.circular(20))),
+                          child: Column(
+                            children: [
+                              Icon(
+                                _isListening ? Icons.stop : Icons.mic,
+                                color: Colors.white,
+                                size: 32,
+                              ),
+                              SizedBox(height: 5),
+                              Text(
+                                _isListening ? "Stop" : "Speak",
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
+                  ],
+                ),
+              ),
+              
+              // Speech status indicator
+              if (_isListening)
+                Container(
+                  padding: EdgeInsets.all(10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.mic, color: Colors.red, size: 20),
+                      SizedBox(width: 5),
+                      Text(
+                        "Listening...",
+                        style: TextStyle(color: Colors.red),
+                      ),
+                    ],
                   ),
-                ],
-              )
+                ),
             ],
           ),
         ]),
+      ),
+    );
+  }
+  
+  Widget _buildEmptyState() {
+    return SafeArea(
+      child: Scaffold(
+        backgroundColor: widget.dync.primary,
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.mic_off, size: 64, color: widget.dync.onPrimary),
+              SizedBox(height: 20),
+              Text(
+                "No questions available",
+                style: TextStyle(
+                  fontSize: 18,
+                  color: widget.dync.onPrimary,
+                ),
+              ),
+              SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(_t("Quay về", "Go Back")),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

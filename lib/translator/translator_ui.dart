@@ -9,6 +9,7 @@ import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:translator/translator.dart';
 import 'package:translator/translator.dart';
+import 'package:langapp/l10n/app_translations.dart';
 
 class TranslatorScreen extends StatefulWidget {
   late ColorScheme dync;
@@ -19,31 +20,22 @@ class TranslatorScreen extends StatefulWidget {
 }
 
 class _TranslatorScreenState extends State<TranslatorScreen> {
-  String dropdownvalue = 'Hindi';
-  String dropdownvalue2 = 'Hindi';
+  String dropdownvalue = 'Vietnamese';
+  String dropdownvalue2 = 'English';
   TextEditingController topfield = TextEditingController();
   TextEditingController bottomfield = TextEditingController();
   GoogleTranslator translator = GoogleTranslator();
 
   bool islist = false;
   var langItems = [
-    'Hindi',
-    'German',
-    'French',
-    'Japanese',
-    'Tamil',
-    'Korean',
-    "English"
+    'Vietnamese',
+    'English'
   ];
 
+  bool get _isVi => AppTranslations.currentLocale.languageCode == 'vi';
+
   Map LangAvail = {
-    "German": "de",
-    "Japanese": "ja",
-    "Russian": "ru",
-    "French": "fr",
-    "Tamil": "ta",
-    "Hindi": "hi",
-    "Korean": "ko",
+    "Vietnamese": "vi",
     "English": "en"
   };
   FlutterTts flutterTts_2 = FlutterTts();
@@ -65,18 +57,17 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
     "fr": "fr-FR",
     "ja": "ja-JP",
     "ta": "ta-IN",
-    "ro": "ro-RO"
+    "ro": "ro-RO",
+    "vi": "vi-VN"
   };
 
-  TranslatorBrain() {
-    listenForPermissions();
-    if (!_speechEnabled) {
-      _initSpeech();
-    }
+  Future<void> _ensureInitialized() async {
+    if (_speechEnabled) return;
+    await _initSpeech();
   }
 
-  String result = " Translated Text ";
-  String hintText = " Enter text to be translated ";
+  String _result = "";
+  String _hintText = "";
 
   void listenForPermissions() async {
     final status = await Permission.microphone.status;
@@ -104,7 +95,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
     PermissionStatus x = await Permission.microphone.request();
   }
 
-  void _initSpeech() async {
+  Future<void> _initSpeech() async {
     _speechEnabled = await _speechToText.initialize();
   }
 
@@ -169,7 +160,9 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                 ),
                 SizedBox(
                   child: Text(
-                    'TRANSLATE TO LANGUAGE OF YOUR PREFERRED CHOICE',
+                    _isVi
+                        ? 'DỊCH SANG NGÔN NGỮ BẠN MUỐN'
+                        : 'TRANSLATE TO LANGUAGE OF YOUR PREFERRED CHOICE',
                     style: Theme.of(context).textTheme.titleMedium!.copyWith(
                         color: kTextColor, fontWeight: FontWeight.bold),
                     textAlign: TextAlign.start,
@@ -229,7 +222,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                             borderSide:
                                 BorderSide(width: 3, color: kTableBorder),
                           ),
-                          hintText: hintText,
+                          hintText: _hintText,
                           hintStyle:
                               Theme.of(context).textTheme.titleMedium!.copyWith(
                                     color: kTextColor,
@@ -257,17 +250,30 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                                   ),
                                 ),
                                 IconButton(
-                                  onPressed: () {
+                                  onPressed: () async {
+                                    await _ensureInitialized();
+                                    if (!_speechEnabled) {
+                                      if (mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(_isVi
+                                                ? "Không thể khởi tạo micro"
+                                                : "Microphone not available"),
+                                          ),
+                                        );
+                                      }
+                                      return;
+                                    }
                                     setState(() {
-                                      hintText = !islist
-                                          ? "Listening ..."
-                                          : "Enter text to be translated";
+                                      _hintText = !islist
+                                          ? _isVi ? "Đang nghe..." : "Listening ..."
+                                          : _isVi ? "Nhập văn bản cần dịch" : "Enter text to be translated";
 
                                       islist = islist ? false : true;
                                     });
                                     islist
                                         ? startListening(
-                                            LangAvail[dropdownvalue])
+                                            LangAvail[dropdownvalue].toString())
                                         : _stopListening();
                                   },
                                   icon: Icon(
@@ -287,7 +293,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                                   .then((value) {
                                 print(value.toString());
                                 setState(() {
-                                  result = value.toString();
+                                  _result = value.toString();
                                 });
                               });
                             },
@@ -341,7 +347,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(8.0),
                     child: Text(
-                      result,
+                      _result,
                       style: Theme.of(context)
                           .textTheme
                           .titleMedium!
@@ -358,7 +364,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                         flutterTts_2.setLanguage(
                             trcode[LangAvail[dropdownvalue2]].toString());
                         print(trcode[LangAvail[dropdownvalue2]]);
-                        flutterTts_2.speak(result.toString());
+                        flutterTts_2.speak(_result.toString());
                       },
                       icon: Icon(
                         Icons.speaker,

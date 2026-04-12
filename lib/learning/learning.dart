@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:langapp/learning/progress.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:flutter/services.dart';
+import 'package:langapp/learning/learning_screen.dart';
 import 'package:langapp/progress_brain.dart/progress.dart';
 import 'package:text_to_speech/text_to_speech.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +13,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:percent_indicator/percent_indicator.dart';
 import 'package:translator/translator.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:langapp/l10n/app_translations.dart';
 
 double height = 250;
 
@@ -33,36 +36,230 @@ class _questionsUiState extends State<questionsUi> {
   List UQuestion = [];
   late String lang;
   late String lang_code;
-  progress prog = progress();
+  late progress prog;
+  late Box box;
+  late FlutterTts flutterTts;
+  late AudioPlayer _audioPlayer;
 
-  var box = Hive.box("LocalDB");
-  FlutterTts flutterTts = FlutterTts();
+  bool get _isVi => AppTranslations.currentLocale.languageCode == 'vi';
+  String _t(String vi, String en) => _isVi ? vi : en;
+
+  // Sound assets (bundled with app - more reliable than URLs)
+  static const String _correctSound = 'assets/sounds/correct.mp3';
+  static const String _incorrectSound = 'assets/sounds/incorrect.mp3';
 
   @override
   void initState() {
+    super.initState();
+    prog = progress();
+    box = Hive.box("LocalDB");
+    flutterTts = FlutterTts();
+    _audioPlayer = AudioPlayer();
     print(box.get("Data_downloaded"));
 
-    Question = box.get(widget.topic);
+    // First try to get data from Hive
+    Question = box.get(widget.topic) ?? [];
 
-    lang =
-        box.get("Lang")[box.get("current_lang").toString()]['Selected_lang'][0];
-    lang_code =
-        box.get("Lang")[box.get("current_lang").toString()]['Selected_lang'][1];
+    // If no data in Hive, use English learning data
+    if (Question.isEmpty) {
+      Question = _getDataFromEnglishData(widget.topic);
+    }
 
-    Map<dynamic, dynamic> RawData = box.get("Data_downloaded");
+    var langData = box.get("Lang");
+    var currentLang = box.get("current_lang");
+    if (langData != null && currentLang != null) {
+      var selectedLang = langData[currentLang.toString()]?['Selected_lang'];
+      if (selectedLang != null) {
+        lang = selectedLang[0] ?? "English";
+        lang_code = selectedLang[1] ?? "en";
+      } else {
+        lang = "English";
+        lang_code = "en";
+      }
+    } else {
+      lang = "English";
+      lang_code = "en";
+    }
+
+    Map<dynamic, dynamic> RawData = box.get("Data_downloaded") ?? {};
 
     var TempU = RawData[widget.topic];
     print(TempU);
-    var i = 0;
-    Question.forEach((element) {
-      UQuestion.add([TempU[i], element]);
-      i++;
-    });
+
+    // If no Firebase data, create quiz from English data
+    if (TempU == null && Question.isNotEmpty) {
+      // Use English data for quiz
+      _createQuizFromEnglishData();
+    } else if (TempU != null) {
+      var i = 0;
+      Question.forEach((element) {
+        UQuestion.add([TempU[i], element]);
+        i++;
+      });
+    }
+
     print(UQuestion.isNotEmpty);
     Random RandomNumber = Random();
     Randint = RandomNumber.nextInt(4);
-    UQuestion.shuffle();
+    if (UQuestion.isNotEmpty) {
+      UQuestion.shuffle();
+    }
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _audioPlayer.dispose();
+    super.dispose();
+  }
+
+  Future<void> _playSound(String assetPath, {bool isCorrect = true}) async {
+    // Check if sound effects are enabled
+    final soundEnabled = box.get('sound_effects', defaultValue: true);
+    if (!soundEnabled) return;
+
+    // Play haptic feedback first (always works)
+    if (isCorrect) {
+      HapticFeedback.lightImpact();
+    } else {
+      HapticFeedback.heavyImpact();
+    }
+
+    // Try to play bundled sound asset
+    try {
+      await _audioPlayer.setAsset(assetPath);
+      await _audioPlayer.seek(Duration.zero);
+      await _audioPlayer.play();
+    } catch (e) {
+      print('Sound error: $e');
+    }
+  }
+
+  // Get vocabulary data from english_data.dart as fallback
+  List<String> _getDataFromEnglishData(String topic) {
+    final Map<String, List<String>> topicData = {
+      "Basic_Words": [
+        "Hello",
+        "World",
+        "Learn",
+        "Book",
+        "School",
+        "Friend",
+        "Family",
+        "House",
+        "Water",
+        "Food"
+      ],
+      "Numbers": [
+        "One",
+        "Two",
+        "Three",
+        "Four",
+        "Five",
+        "Six",
+        "Seven",
+        "Eight",
+        "Nine",
+        "Ten"
+      ],
+      "Colors_Data": [
+        "Red",
+        "Blue",
+        "Green",
+        "Yellow",
+        "Black",
+        "White",
+        "Orange",
+        "Purple"
+      ],
+      "Animals_Data": [
+        "Dog",
+        "Cat",
+        "Bird",
+        "Fish",
+        "Lion",
+        "Elephant",
+        "Horse",
+        "Monkey"
+      ],
+      "Food_Data": [
+        "Apple",
+        "Bread",
+        "Milk",
+        "Rice",
+        "Egg",
+        "Chicken",
+        "Vegetables"
+      ],
+    };
+    return topicData[topic] ?? [];
+  }
+
+  void _createQuizFromEnglishData() {
+    // Create quiz pairs from the English data
+    // Each item: [translation, english_word]
+    final Map<String, List<List<String>>> quizData = {
+      "Basic_Words": [
+        ["A greeting", "Hello"],
+        ["The earth", "World"],
+        ["To gain knowledge", "Learn"],
+        ["Written pages", "Book"],
+        ["Place of learning", "School"],
+        ["A person you like", "Friend"],
+        ["Your relatives", "Family"],
+        ["Where you live", "House"],
+        ["Liquid for drinking", "Water"],
+        ["What you eat", "Food"]
+      ],
+      "Numbers": [
+        ["1", "One"],
+        ["2", "Two"],
+        ["3", "Three"],
+        ["4", "Four"],
+        ["5", "Five"],
+        ["6", "Six"],
+        ["7", "Seven"],
+        ["8", "Eight"],
+        ["9", "Nine"],
+        ["10", "Ten"]
+      ],
+      "Colors_Data": [
+        ["Color of blood", "Red"],
+        ["Color of sky", "Blue"],
+        ["Color of grass", "Green"],
+        ["Color of sun", "Yellow"],
+        ["Darkest color", "Black"],
+        ["Lightest color", "White"],
+        ["Color of fruit", "Orange"],
+        ["Royal color", "Purple"]
+      ],
+      "Animals_Data": [
+        ["A pet animal", "Dog"],
+        ["A furry pet", "Cat"],
+        ["Flying animal", "Bird"],
+        ["Swimming animal", "Fish"],
+        ["King of jungle", "Lion"],
+        ["Large land animal", "Elephant"],
+        ["Riding animal", "Horse"],
+        ["Clever animal", "Monkey"]
+      ],
+      "Food_Data": [
+        ["A red fruit", "Apple"],
+        ["Food made from flour", "Bread"],
+        ["White drink", "Milk"],
+        ["Grain food", "Rice"],
+        ["Food from chickens", "Egg"],
+        ["Poultry meat", "Chicken"],
+        ["Healthy plants", "Vegetables"]
+      ],
+    };
+
+    final data = quizData[widget.topic];
+    if (data != null) {
+      for (var item in data) {
+        UQuestion.add(item);
+      }
+    }
   }
 
   int nextQuestion() {
@@ -73,6 +270,42 @@ class _questionsUiState extends State<questionsUi> {
   }
 
   Widget build(BuildContext context) {
+    // Handle empty questions
+    if (UQuestion.isEmpty) {
+      return SafeArea(
+        child: Scaffold(
+          backgroundColor: widget.dync.primary,
+          body: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.school,
+                    size: 64, color: widget.dync.primaryContainer),
+                SizedBox(height: 20),
+                Text(
+                  _t("Không có bài quiz cho chủ đề này", "No quiz available for this topic"),
+                  style: TextStyle(
+                    fontSize: 18,
+                    color: widget.dync.onPrimary,
+                  ),
+                ),
+                SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(_t("Quay về", "Go Back")),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Ensure Randint is valid
+    if (Randint >= UQuestion.length) {
+      Randint = 0;
+    }
+
     return SafeArea(
       child: Scaffold(
         backgroundColor: widget.dync.primary,
@@ -176,14 +409,14 @@ class _questionsUiState extends State<questionsUi> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  "Incorrect",
+                  _t("Sai rồi", "Incorrect"),
                   style: TextStyle(
                       color: Colors.white,
                       fontSize: 30,
                       fontWeight: FontWeight.bold),
                 ),
                 Text(
-                  "Correct Answer",
+                  _t("Đáp án đúng", "Correct Answer"),
                   style: TextStyle(
                       color: Colors.white,
                       fontSize: 20,
@@ -211,7 +444,7 @@ class _questionsUiState extends State<questionsUi> {
                       color: Colors.white,
                     ),
                     child: Text(
-                      "Got it",
+                      "Hiểu rồi",
                       style: TextStyle(
                           color: Colors.black,
                           fontSize: 25,
@@ -244,7 +477,7 @@ class _questionsUiState extends State<questionsUi> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  " Awesome!",
+                  _t(" Tuyệt vời!", " Awesome!"),
                   style: TextStyle(
                       color: Colors.white,
                       fontSize: 30,
@@ -275,7 +508,7 @@ class _questionsUiState extends State<questionsUi> {
                       color: Colors.white,
                     ),
                     child: Text(
-                      "CONTINUE",
+                      _t("TIẾP TỤC", "CONTINUE"),
                       style: TextStyle(
                           color: Colors.black,
                           fontSize: 25,
@@ -295,12 +528,20 @@ class _questionsUiState extends State<questionsUi> {
   Expanded AnswerOptions(String value, String answer) {
     return Expanded(
         child: GestureDetector(
-      onTap: () {
+      onTap: () async {
         if (value == answer) {
-          setState(() {
-            Popin_correct = true;
-          });
+          // Play correct sound + haptic immediately
+          await _playSound(_correctSound, isCorrect: true);
+          // Delay showing the correct animation by 0.5 seconds for effect
+          await Future.delayed(const Duration(milliseconds: 500));
+          if (mounted) {
+            setState(() {
+              Popin_correct = true;
+            });
+          }
         } else {
+          // Play incorrect sound + haptic immediately
+          await _playSound(_incorrectSound, isCorrect: false);
           setState(() {
             Popin_incorrect = true;
           });

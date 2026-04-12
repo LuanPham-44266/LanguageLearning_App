@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:langapp/admin/insregister.dart';
 import 'package:langapp/screens/initallang.dart';
 import 'package:langapp/screens/login_page.dart';
 import 'package:langapp/utils/fire_auth.dart';
 import 'package:langapp/utils/validator.dart';
+import 'package:langapp/l10n/app_translations.dart';
 
 class RegisterPage extends StatefulWidget {
   late ColorScheme dync;
@@ -28,6 +28,8 @@ class _RegisterPageState extends State<RegisterPage> {
   final _focusPassword = FocusNode();
 
   bool _isProcessing = false;
+
+  bool get _isVi => AppTranslations.currentLocale.languageCode == 'vi';
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +68,7 @@ class _RegisterPageState extends State<RegisterPage> {
                             focusNode: _focusName,
                             decoration: InputDecoration(
                                 contentPadding: EdgeInsets.only(left: 15),
-                                hintText: "Pick an username",
+                                hintText: _isVi ? "Chọn tên người dùng" : "Pick an username",
                                 hintStyle: TextStyle(
                                     fontSize: 16, color: widget.dync.primary),
                                 focusedBorder: InputBorder.none,
@@ -90,7 +92,7 @@ class _RegisterPageState extends State<RegisterPage> {
                             ),
                             decoration: InputDecoration(
                                 contentPadding: EdgeInsets.only(left: 15),
-                                hintText: "Enter your email id",
+                                hintText: _isVi ? "Nhập email của bạn" : "Enter your email id",
                                 hintStyle: TextStyle(
                                     fontSize: 16, color: widget.dync.primary),
                                 focusedBorder: InputBorder.none,
@@ -117,7 +119,7 @@ class _RegisterPageState extends State<RegisterPage> {
                                 contentPadding: EdgeInsets.only(left: 15),
                                 hintStyle: TextStyle(
                                     fontSize: 16, color: widget.dync.primary),
-                                hintText: "Enter a password",
+                                hintText: _isVi ? "Nhập mật khẩu" : "Enter a password",
                                 focusedBorder: InputBorder.none,
                                 border: InputBorder.none),
                             style: TextStyle(color: Colors.black),
@@ -142,7 +144,8 @@ class _RegisterPageState extends State<RegisterPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text("Already have an account ? "),
+                      Text(_isVi ? "Đã có tài khoản? " : "Already have an account? ",
+                          style: TextStyle(color: Colors.white)),
                       GestureDetector(
                           onTap: () {
                             Navigator.of(context).push(
@@ -154,33 +157,16 @@ class _RegisterPageState extends State<RegisterPage> {
                             );
                           },
                           child: Text(
-                            "Login",
+                            _isVi ? "Đăng nhập" : "Login",
                             style: TextStyle(
-                                color: Color.fromARGB(200, 139, 61, 241)),
+                              color: Color.fromARGB(200, 139, 61, 241),
+                            ),
                           )),
                     ],
                   ),
                   SizedBox(
                     height: 10,
                   ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text("Are you an Instructor ? "),
-                      GestureDetector(
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                  builder: (context) => RegisterInstructor()),
-                            );
-                          },
-                          child: Text(
-                            "Click here",
-                            style: TextStyle(
-                                color: Color.fromARGB(200, 139, 61, 241)),
-                          )),
-                    ],
-                  )
                 ],
               ),
             ),
@@ -198,12 +184,6 @@ class _RegisterPageState extends State<RegisterPage> {
         });
 
         if (_registerFormKey.currentState!.validate()) {
-          // User? user = await FireAuth.registerUsingEmailPassword(
-          //   name: _nameTextController.text,
-          //   email: _emailTextController.text,
-          //   password: _passwordTextController.text,
-          // );
-
           try {
             UserCredential user =
                 await FirebaseAuth.instance.createUserWithEmailAndPassword(
@@ -214,11 +194,13 @@ class _RegisterPageState extends State<RegisterPage> {
             User? user_ = user.user;
             await user_!.updateDisplayName(_nameTextController.text);
 
+            final displayName = _nameTextController.text;
             if (user_ != null) {
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(
                   builder: (context) => RegisterLang(
                     dync: widget.dync,
+                    registeredName: displayName,
                   ),
                 ),
                 ModalRoute.withName('/'),
@@ -243,7 +225,7 @@ class _RegisterPageState extends State<RegisterPage> {
         width: 150,
         child: Center(
           child: Text(
-            'Sign up',
+            _isVi ? 'Đăng ký' : 'Sign up',
             style: TextStyle(color: Colors.white),
           ),
         ),
@@ -264,7 +246,7 @@ class _RegisterPageState extends State<RegisterPage> {
               image: AssetImage("assets/Studentbackpack.png"),
               alignment: Alignment.bottomRight)),
       child: Text(
-        "Hi user \nRegister",
+        _isVi ? "Xin chào \nĐăng ký" : "Hi user \nRegister",
         style: TextStyle(fontSize: 36, color: Colors.white),
       ),
     );

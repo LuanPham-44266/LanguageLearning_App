@@ -1,6 +1,59 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
 class FireAuth {
+
+  /// Sends a password reset email to the given address.
+  static Future<bool> sendPasswordResetEmail({required String email}) async {
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      return true;
+    } on FirebaseAuthException catch (e) {
+      print('Password reset error: ${e.message}');
+      return false;
+    } catch (e) {
+      print(e);
+      return false;
+    }
+  }
+
+  /// Re-authenticates the user with their current (old) password, then updates
+  /// the password to the new one. Returns a descriptive error string on failure,
+  /// or null on success.
+  static Future<String?> changePassword({
+    required String oldPassword,
+    required String newPassword,
+  }) async {
+    final auth = FirebaseAuth.instance;
+    final user = auth.currentUser;
+    if (user == null || user.email == null) {
+      return 'No user is currently signed in.';
+    }
+
+    try {
+      // Re-authenticate before changing password
+      final credential = EmailAuthProvider.credential(
+        email: user.email!,
+        password: oldPassword,
+      );
+      await user.reauthenticateWithCredential(credential);
+
+      // Update to new password
+      await user.updatePassword(newPassword);
+      return null; // success
+    } on FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'wrong-password':
+          return 'The current password is incorrect.';
+        case 'weak-password':
+          return 'The new password is too weak.';
+        default:
+          return e.message ?? 'An error occurred while changing the password.';
+      }
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
   // For registering a new user
   static Future<User?> registerUsingEmailPassword({
     required String name,

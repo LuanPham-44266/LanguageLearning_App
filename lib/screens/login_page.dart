@@ -1,19 +1,13 @@
-import 'dart:convert';
-
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:langapp/ResourcePage/Resource.dart';
 import 'package:langapp/ResourcePage/resourcedownloading.dart';
-import 'package:langapp/admin/inshome.dart';
-import 'package:langapp/screens/profile_page.dart';
 import 'package:langapp/screens/register_page.dart';
 import 'package:langapp/utils/fire_auth.dart';
 import 'package:langapp/utils/validator.dart';
-import 'package:translator/translator.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:langapp/l10n/app_translations.dart';
 
 class LoginPage extends StatefulWidget {
   late ColorScheme dync;
@@ -35,12 +29,110 @@ class _LoginPageState extends State<LoginPage> {
 
   bool _isProcessing = false;
 
+  bool get _isVi => AppTranslations.currentLocale.languageCode == 'vi';
+
   Future<void> displayMessage(String message) async {
     await showDialog(
         context: context,
         builder: (context) => AlertDialog(
               title: Text(message),
             ));
+  }
+
+  Future<void> _showForgotPasswordDialog(BuildContext context) async {
+    final emailController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    bool isLoading = false;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: widget.dync.inversePrimary,
+          title: Text(
+            _isVi ? 'Đặt lại mật khẩu' : 'Reset Password',
+            style: TextStyle(color: Colors.black87),
+          ),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _isVi
+                      ? 'Nhập địa chỉ email, chúng tôi sẽ gửi liên kết đặt lại mật khẩu.'
+                      : 'Enter your email address and we\'ll send you a link to reset your password.',
+                  style: TextStyle(color: Colors.black54, fontSize: 13),
+                ),
+                SizedBox(height: 16),
+                TextFormField(
+                  controller: emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (value) => Validator.validateEmail(email: value),
+                  decoration: InputDecoration(
+                    hintText: _isVi ? 'Email của bạn' : 'Your email',
+                    hintStyle: TextStyle(color: widget.dync.primary),
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isLoading ? null : () => Navigator.pop(context),
+              child: Text(_isVi ? 'Hủy' : 'Cancel', style: TextStyle(color: Colors.black54)),
+            ),
+            isLoading
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: widget.dync.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () async {
+                      if (formKey.currentState!.validate()) {
+                        setDialogState(() => isLoading = true);
+                        final ok = await FireAuth.sendPasswordResetEmail(
+                          email: emailController.text.trim(),
+                        );
+                        if (!context.mounted) return;
+                        Navigator.pop(context);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok
+                                  ? (_isVi ? 'Email đặt lại mật khẩu đã được gửi! Kiểm tra hộp thư.' : 'Password reset email sent! Check your inbox.')
+                                  : (_isVi ? 'Không thể gửi email. Hãy kiểm tra địa chỉ email.' : 'Failed to send reset email. Check the email address.'),
+                            ),
+                            backgroundColor:
+                                ok ? Colors.green : Colors.red.shade700,
+                          ),
+                        );
+                      }
+                    },
+                    child: Text(_isVi ? 'Gửi' : 'Send'),
+                  ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<FirebaseApp> _initializeFirebase() async {
@@ -79,7 +171,7 @@ class _LoginPageState extends State<LoginPage> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.start,
                     children: [
-                      tophead(context, widget.dync.primary),
+                      tophead(context),
                       SizedBox(
                         height: MediaQuery.of(context).size.height / 18,
                       ),
@@ -118,7 +210,7 @@ class _LoginPageState extends State<LoginPage> {
               ),
               decoration: InputDecoration(
                   contentPadding: EdgeInsets.only(left: 15),
-                  hintText: "Enter your email id",
+                  hintText: _isVi ? "Nhập email của bạn" : "Enter your email id",
                   hintStyle:
                       TextStyle(fontSize: 16, color: widget.dync.primary),
                   focusedBorder: InputBorder.none,
@@ -144,7 +236,7 @@ class _LoginPageState extends State<LoginPage> {
                   contentPadding: EdgeInsets.only(left: 15),
                   hintStyle:
                       TextStyle(fontSize: 16, color: widget.dync.primary),
-                  hintText: "Your Password",
+                  hintText: _isVi ? "Mật khẩu của bạn" : "Your Password",
                   focusedBorder: InputBorder.none,
                   border: InputBorder.none),
               style: TextStyle(color: Colors.black),
@@ -164,7 +256,10 @@ class _LoginPageState extends State<LoginPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text("Don’t have an account ? "),
+              Text(
+                _isVi ? "Chưa có tài khoản? " : "Don't have an account? ",
+                style: TextStyle(color: Colors.white)
+              ),
               GestureDetector(
                   onTap: () {
                     Navigator.of(context).push(
@@ -176,33 +271,38 @@ class _LoginPageState extends State<LoginPage> {
                     );
                   },
                   child: Text(
-                    "Register",
-                    style: TextStyle(color: Color.fromARGB(200, 139, 61, 241)),
-                  )),
+                    _isVi ? "Đăng ký" : "Register",
+                    style: TextStyle(
+                        color: widget.dync.tertiary,
+                        fontWeight: FontWeight.w600,
+                      )),
+              ),
             ],
           ),
           SizedBox(
-            height: 2,
+            height: 8,
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text("Instructor Login? "),
+              Text(
+                _isVi ? "Quên mật khẩu? " : "Forgot password? ",
+                style: TextStyle(color: Colors.white),
+              ),
               GestureDetector(
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) => InsHome(
-                          dync: widget.dync,
-                        ),
-                      ),
-                    );
-                  },
-                  child: Text(
-                    "Click Here",
-                    style: TextStyle(color: Color.fromARGB(200, 139, 61, 241)),
-                  )),
+                onTap: () => _showForgotPasswordDialog(context),
+                child: Text(
+                  _isVi ? "Đặt lại" : "Reset it",
+                  style: TextStyle(
+                    color: widget.dync.tertiary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ],
+          ),
+          SizedBox(
+            height: 2,
           ),
           SizedBox(
             height: MediaQuery.of(context).size.height / 6,
@@ -213,7 +313,10 @@ class _LoginPageState extends State<LoginPage> {
                 if (value.user != null) {
                   ResourceBrain resourceBrain = ResourceBrain();
 
-                  resourceBrain.initaldownloadlang();
+                  resourceBrain.initaldownloadlang(
+                    email: value.user!.email,
+                    displayName: value.user!.displayName,
+                  );
                   Navigator.of(context).pushReplacement(
                     MaterialPageRoute(
                       builder: (context) => ResourceDownloading(
@@ -271,7 +374,10 @@ class _LoginPageState extends State<LoginPage> {
           if (user != null) {
             ResourceBrain resourceBrain = ResourceBrain();
 
-            await resourceBrain.initaldownloadlang();
+            await resourceBrain.initaldownloadlang(
+              email: user!.email,
+              displayName: user.displayName,
+            );
             Navigator.of(context).pushReplacement(
               MaterialPageRoute(
                 builder: (context) => ResourceDownloading(
@@ -292,32 +398,34 @@ class _LoginPageState extends State<LoginPage> {
         width: 100,
         child: Center(
           child: Text(
-            'Log In',
+            _isVi ? 'Đăng nhập' : 'Log In',
             style: TextStyle(color: Colors.white),
           ),
         ),
       ),
     );
   }
-}
-
-Container tophead(BuildContext context, col) {
-  return Container(
-    padding: EdgeInsets.only(left: 20),
-    height: MediaQuery.of(context).size.height / 3.4,
-    width: double.infinity,
-    alignment: Alignment.centerLeft,
-    decoration: BoxDecoration(
-        color: col,
-        image: DecorationImage(
-            image: AssetImage("assets/Studentbackpack.png"),
+  @override
+  Widget tophead(BuildContext context) {
+    return Container(
+        padding: EdgeInsets.only(left: 20),
+        height: MediaQuery.of(context).size.height / 3.4,
+        width: double.infinity,
+        alignment: Alignment.centerLeft,
+        decoration: BoxDecoration(
+          color: widget.dync.primary,
+          image: DecorationImage(
             scale: 1.4,
-            alignment: Alignment.bottomRight)),
-    child: Text(
-      "Hi user\nWelcome\nback",
-      style: TextStyle(fontSize: 36, color: Colors.white),
-    ),
-  );
+            image: AssetImage("assets/Studentbackpack.png"),
+            alignment: Alignment.bottomRight,
+          ),
+        ),
+        child: Text(
+          _isVi ? "Xin chào\nChào mừng\ntrở lại" : "Hi user\nWelcome\nback",
+          style: TextStyle(fontSize: 36, color: Colors.white),
+        ),
+      );
+  }
 }
 
 // signinbutton(context),
@@ -340,7 +448,12 @@ Future<void> _showToast(BuildContext context) async {
   final scaffold = ScaffoldMessenger.of(context);
   scaffold.showSnackBar(
     SnackBar(
-      content: const Text('Added to favorite'),
+      content: Text(
+        AppTranslations.currentLocale.languageCode == 'vi'
+            ? 'Đã thêm vào yêu thích'
+            : 'Added to favorite',
+        style: TextStyle(color: Colors.white),
+      ),
       action: SnackBarAction(
           label: 'UNDO', onPressed: scaffold.hideCurrentSnackBar),
     ),

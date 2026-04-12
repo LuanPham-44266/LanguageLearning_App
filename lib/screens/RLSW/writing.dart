@@ -9,6 +9,7 @@ import 'package:flutter/src/widgets/placeholder.dart';
 import 'dart:ui' as ui;
 import 'package:path_provider/path_provider.dart';
 import '../../writingbrain/writingbrain.dart';
+import 'package:langapp/l10n/app_translations.dart';
 
 class Writing extends StatefulWidget {
   late ColorScheme dync;
@@ -23,25 +24,52 @@ class _WritingState extends State<Writing> {
 
   WritingBrain _writingBrain = WritingBrain();
 
+  bool get _isVi => AppTranslations.currentLocale.languageCode == 'vi';
+  String _t(String vi, String en) => _isVi ? vi : en;
+
   @override
   Widget build(BuildContext context) {
     GlobalKey<SfSignaturePadState> _signaturePadKey = GlobalKey();
 
     return Scaffold(
       backgroundColor: widget.dync.primary,
+      appBar: AppBar(
+        backgroundColor: widget.dync.primary,
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(
+            Icons.arrow_back,
+            color: widget.dync.onPrimary,
+          ),
+          onPressed: () {
+            Navigator.of(context).pop();
+          },
+        ),
+        title: Text(
+          _t("Viết", "Writing"),
+          style: TextStyle(
+            color: widget.dync.onPrimary,
+            fontWeight: FontWeight.bold,
+            fontSize: 24,
+          ),
+        ),
+        centerTitle: true,
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
             padding: EdgeInsets.all(8),
             margin: EdgeInsets.all(8),
-            color: widget.dync.primary,
-            child: Center(
-                child: Text(
-              headingcheck,
-              style: TextStyle(fontSize: 20),
-            )),
-            height: MediaQuery.of(context).size.height / 10,
+            child: Text(
+              _t("Luyện kỹ năng viết bằng cách vẽ bên dưới", "Practice your writing skills by drawing below"),
+              style: TextStyle(
+                color: widget.dync.onPrimary,
+                fontSize: 16,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            height: MediaQuery.of(context).size.height / 14,
           ),
           Expanded(
             child: Container(
@@ -86,8 +114,8 @@ class _WritingState extends State<Writing> {
                     borderRadius: BorderRadius.all(Radius.circular(50)),
                     color: widget.dync.inversePrimary),
                 child: Center(
-                  child: Text(
-                    "Clear",
+                    child: Text(
+                      _t("Xóa", "Clear"),
                     style: TextStyle(color: Colors.white, fontSize: 20),
                   ),
                 ),
